@@ -28,6 +28,19 @@ const operationByKind: Partial<Record<UserCommandKind, SafeCommandOperation>> = 
   event_edit: "prepare_event_draft",
 };
 
+const allowedKinds = new Set<string>(Object.keys(operationByKind));
+const allowedRisks = new Set<string>(["low", "medium", "high"]);
+
+/** Reject absolute paths, traversal, alternate separators and paths outside src/. */
+export function isAllowedCommandTargetPath(path: unknown): path is string {
+  if (typeof path !== "string" || !path.startsWith("src/") || path.includes("\\") || path.includes("\0")) {
+    return false;
+  }
+  const segments = path.split("/");
+  return segments.length > 1
+    && segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
+}
+
 /**
  * Deterministic, allow-listed first-stage runtime.
  * It produces a reviewable plan only; no repository writes, model calls,
@@ -37,36 +50,68 @@ export function prepareUserCommand(
   request: UserCommandRequest,
   risk: CommandRisk,
 ): CommandRuntimeResult {
-  const operation = operationByKind[request.kind];
+  const candidate = request as unknown as Record<string, unknown> | null;
+  const requestId = typeof candidate?.id === "string" ? candidate.id : "";
 
-  if (!request.id.trim() || !request.instruction.trim()) {
+  if (!candidate || typeof candidate !== "object") {
+    return { requestId: "", status: "blocked", reason: "ساختار فرمان معتبر نیست." };
+  }
+
+  if (!requestId.trim() || typeof candidate.instruction !== "string" || !candidate.instruction.trim()) {
     return {
-      requestId: request.id,
+      requestId,
       status: "needs_clarification",
       reason: "شناسه و متن دستور باید مشخص باشند.",
     };
   }
 
-  if (!operation) {
+  if (typeof candidate.kind !== "string" || !allowedKinds.has(candidate.kind)) {
     return {
-      requestId: request.id,
+      requestId,
       status: "blocked",
-      reason: "این نوع فرمان هنوز در محدوده مجاز runtime نیست.",
+      reason: "این نوع فرمان در فهرست عملیات مجاز نیست.",
     };
   }
 
-  if (!mayProceedWithoutClarification(request.instruction, request.acceptanceCriteria, risk)) {
+  if (!allowedRisks.has(risk)) {
+    return { requestId, status: "blocked", reason: "سطح ریسک فرمان معتبر نیست." };
+  }
+
+  if (typeof candidate.submittedBy !== "string" || !candidate.submittedBy.trim()
+    || typeof candidate.submittedAt !== "string" || Number.isNaN(Date.parse(candidate.submittedAt))) {
+    return { requestId, status: "blocked", reason: "اطلاعات ثبت‌کننده یا زمان ثبت معتبر نیست." };
+  }
+
+  if (!Array.isArray(candidate.acceptanceCriteria)
+    || !candidate.acceptanceCriteria.every((item) => typeof item === "string")) {
+    return { requestId, status: "needs_clarification", reason: "معیارهای پذیرش باید به‌صورت فهرست متنی ارائه شوند." };
+  }
+
+  if (candidate.targetPaths !== undefined
+    && (!Array.isArray(candidate.targetPaths) || !candidate.targetPaths.every(isAllowedCommandTargetPath))) {
+    return { requestId, status: "blocked", reason: "یک یا چند مسیر هدف خارج از محدوده مجاز است." };
+  }
+
+  const kind = candidate.kind as UserCommandKind;
+  const operation = operationByKind[kind];
+  if (!operation) {
+    return { requestId, status: "blocked", reason: "برای این نوع فرمان عملیات مجازی تعریف نشده است." };
+  }
+
+  const instruction = candidate.instruction as string;
+  const acceptanceCriteria = candidate.acceptanceCriteria as string[];
+  if (!mayProceedWithoutClarification(instruction, acceptanceCriteria, risk)) {
     return {
-      requestId: request.id,
+      requestId,
       status: "needs_clarification",
       reason: "معیار پذیرش روشن نیست یا فرمان در سطح ریسک بالا قرار دارد.",
     };
   }
 
-  const approvalGate = requiredApprovalGate(request.kind, risk);
+  const approvalGate = requiredApprovalGate(kind, risk);
   const plan: UserCommandPlan = {
-    requestId: request.id,
-    summary: request.instruction.trim(),
+    requestId,
+    summary: instruction.trim(),
     steps: [
       "بررسی فایل‌ها و محدوده مرتبط با فرمان",
       "تهیه تغییر محدود در شاخه کاری مستقل",
@@ -75,9 +120,9 @@ export function prepareUserCommand(
     ],
     risk,
     approvalGate,
-    affectedPaths: request.targetPaths?.filter((path) => path.startsWith("src/")) ?? [],
+    affectedPaths: (candidate.targetPaths as string[] | undefined) ?? [],
     testPlan: ["TypeScript build", "GitHub Actions CI"],
   };
 
-  return { requestId: request.id, status: "planned", operation, plan };
+  return { requestId, status: "planned", operation, plan };
 }
