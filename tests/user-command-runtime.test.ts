@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { prepareUserCommand, isAllowedCommandTargetPath } from "../src/editorial/user-command-runtime";
+import { prepareUserCommand, isAllowedCommandTargetPath, isValidSubmittedAt } from "../src/editorial/user-command-runtime";
 import type { UserCommandRequest } from "../src/editorial/user-command-agent";
 
 const validRequest: UserCommandRequest = {
@@ -64,5 +64,14 @@ describe("user-command runtime", () => {
 
   it("blocks malformed runtime input without throwing", () => {
     expect(prepareUserCommand(null as unknown as UserCommandRequest, "low").status).toBe("blocked");
+  });
+
+  it("requires an ISO timestamp with timezone, not ambiguous date-only input", () => {
+    expect(isValidSubmittedAt("2026-12-22T10:00:00.000Z")).toBe(true);
+    expect(isValidSubmittedAt("2026-12-22T10:00:00+03:30")).toBe(true);
+    expect(isValidSubmittedAt("2026-12-22")).toBe(false);
+    expect(isValidSubmittedAt("December 22, 2026")).toBe(false);
+    expect(isValidSubmittedAt("2026-13-22T10:00:00Z")).toBe(false);
+    expect(prepareUserCommand({ ...validRequest, submittedAt: "2026-12-22" }, "low").status).toBe("blocked");
   });
 });
