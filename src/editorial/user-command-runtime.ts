@@ -31,6 +31,16 @@ const operationByKind: Partial<Record<UserCommandKind, SafeCommandOperation>> = 
 const allowedKinds = new Set<string>(Object.keys(operationByKind));
 const allowedRisks = new Set<string>(["low", "medium", "high"]);
 
+// Require an ISO-8601 timestamp with an explicit timezone; Date.parse alone
+// accepts ambiguous date-only and locale-dependent forms.
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+export function isValidSubmittedAt(value: unknown): value is string {
+  return typeof value === "string"
+    && ISO_TIMESTAMP.test(value)
+    && Number.isFinite(Date.parse(value));
+}
+
 /** Reject absolute paths, traversal, alternate separators and paths outside src/. */
 export function isAllowedCommandTargetPath(path: unknown): path is string {
   if (typeof path !== "string" || !path.startsWith("src/") || path.includes("\\") || path.includes("\0")) {
@@ -78,7 +88,7 @@ export function prepareUserCommand(
   }
 
   if (typeof candidate.submittedBy !== "string" || !candidate.submittedBy.trim()
-    || typeof candidate.submittedAt !== "string" || Number.isNaN(Date.parse(candidate.submittedAt))) {
+    || !isValidSubmittedAt(candidate.submittedAt)) {
     return { requestId, status: "blocked", reason: "اطلاعات ثبت‌کننده یا زمان ثبت معتبر نیست." };
   }
 
