@@ -53,6 +53,15 @@ describe("user-command runtime", () => {
     expect(isAllowedCommandTargetPath("src/../package.json")).toBe(false);
     expect(isAllowedCommandTargetPath("src//App.tsx")).toBe(false);
     expect(isAllowedCommandTargetPath("../src/App.tsx")).toBe(false);
+    expect(isAllowedCommandTargetPath("src/" + "a".repeat(237))).toBe(true);
+    expect(isAllowedCommandTargetPath("src/" + "a".repeat(238))).toBe(false);
+  });
+
+  it("blocks requests that contain more than 20 target paths", () => {
+    const targetPaths = Array.from({ length: 21 }, (_, index) => `src/file-${index}.ts`);
+    const result = prepareUserCommand({ ...validRequest, targetPaths }, "low");
+    expect(result.status).toBe("blocked");
+    expect(result.plan).toBeUndefined();
   });
 
   it("requires valid submitter metadata and a string acceptance-criteria list", () => {
