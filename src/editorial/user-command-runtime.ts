@@ -30,6 +30,8 @@ const operationByKind: Partial<Record<UserCommandKind, SafeCommandOperation>> = 
 
 const allowedKinds = new Set<string>(Object.keys(operationByKind));
 const allowedRisks = new Set<string>(["low", "medium", "high"]);
+const MAX_TARGET_PATHS = 20;
+const MAX_TARGET_PATH_LENGTH = 240;
 
 // Require an ISO-8601 timestamp with an explicit timezone; Date.parse alone
 // accepts ambiguous date-only and locale-dependent forms.
@@ -43,7 +45,8 @@ export function isValidSubmittedAt(value: unknown): value is string {
 
 /** Reject absolute paths, traversal, alternate separators and paths outside src/. */
 export function isAllowedCommandTargetPath(path: unknown): path is string {
-  if (typeof path !== "string" || !path.startsWith("src/") || path.includes("\\") || path.includes("\0")) {
+  if (typeof path !== "string" || path.length > MAX_TARGET_PATH_LENGTH
+    || !path.startsWith("src/") || path.includes("\\") || path.includes("\0")) {
     return false;
   }
   const segments = path.split("/");
@@ -98,8 +101,10 @@ export function prepareUserCommand(
   }
 
   if (candidate.targetPaths !== undefined
-    && (!Array.isArray(candidate.targetPaths) || !candidate.targetPaths.every(isAllowedCommandTargetPath))) {
-    return { requestId, status: "blocked", reason: "یک یا چند مسیر هدف خارج از محدوده مجاز است." };
+    && (!Array.isArray(candidate.targetPaths)
+      || candidate.targetPaths.length > MAX_TARGET_PATHS
+      || !candidate.targetPaths.every(isAllowedCommandTargetPath))) {
+    return { requestId, status: "blocked", reason: "تعداد یا یکی از مسیرهای هدف خارج از محدوده مجاز است." };
   }
 
   const kind = candidate.kind as UserCommandKind;
