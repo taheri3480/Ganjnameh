@@ -31,13 +31,32 @@ const operationByKind: Partial<Record<UserCommandKind, SafeCommandOperation>> = 
 const allowedKinds = new Set<string>(Object.keys(operationByKind));
 const allowedRisks = new Set<string>(["low", "medium", "high"]);
 
-// Require an ISO-8601 timestamp with an explicit timezone; Date.parse alone
-// accepts ambiguous date-only and locale-dependent forms.
-const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
+// Require an ISO-8601 timestamp with an explicit timezone and real calendar
+// components; Date.parse alone normalizes some impossible dates (for example,
+// February 30) instead of rejecting them.
+const ISO_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/;
 
 export function isValidSubmittedAt(value: unknown): value is string {
-  return typeof value === "string"
-    && ISO_TIMESTAMP.test(value)
+  if (typeof value !== "string") return false;
+  const match = ISO_TIMESTAMP.exec(value);
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const offsetHour = match[10] === undefined ? 0 : Number(match[10]);
+  const offsetMinute = match[11] === undefined ? 0 : Number(match[11]);
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+  return year >= 1
+    && month >= 1 && month <= 12
+    && day >= 1 && day <= (daysInMonth[month - 1] ?? 0)
+    && hour <= 23 && minute <= 59 && second <= 59
+    && offsetHour <= 23 && offsetMinute <= 59
     && Number.isFinite(Date.parse(value));
 }
 
