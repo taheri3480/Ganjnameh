@@ -72,6 +72,12 @@ describe("user-command runtime", () => {
     expect(isValidSubmittedAt("2026-12-22")).toBe(false);
     expect(isValidSubmittedAt("December 22, 2026")).toBe(false);
     expect(isValidSubmittedAt("2026-13-22T10:00:00Z")).toBe(false);
+    expect(isValidSubmittedAt("2026-02-30T10:00:00Z")).toBe(false);
+    expect(isValidSubmittedAt("2025-02-29T10:00:00Z")).toBe(false);
+    expect(isValidSubmittedAt("2024-02-29T10:00:00Z")).toBe(true);
+    expect(isValidSubmittedAt("2026-12-22T24:00:00Z")).toBe(false);
+    expect(isValidSubmittedAt("2026-12-22T10:60:00Z")).toBe(false);
+    expect(isValidSubmittedAt("2026-12-22T10:00:00+24:00")).toBe(false);
     expect(prepareUserCommand({ ...validRequest, submittedAt: "2026-12-22" }, "low").status).toBe("blocked");
   });
 });
