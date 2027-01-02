@@ -80,4 +80,11 @@ describe("user-command runtime", () => {
     expect(isValidSubmittedAt("2026-12-22T10:00:00+24:00")).toBe(false);
     expect(prepareUserCommand({ ...validRequest, submittedAt: "2026-12-22" }, "low").status).toBe("blocked");
   });
+
+  it("applies Gregorian leap-year century rules", () => {
+    expect(isValidSubmittedAt("1900-02-29T10:00:00Z")).toBe(false);
+    expect(isValidSubmittedAt("2000-02-29T10:00:00Z")).toBe(true);
+    expect(isValidSubmittedAt("2100-02-29T10:00:00Z")).toBe(false);
+    expect(isValidSubmittedAt("2400-02-29T10:00:00Z")).toBe(true);
+  });
 });
